@@ -54,6 +54,14 @@ class LibraryApiClient {
     return jsonDecode(res.body) as Map<String, dynamic>;
   }
 
+  static String? extractError(Map<String, dynamic> res) {
+    final err = res['error'];
+    if (err == null) return null;
+    if (err is String) return err;
+    if (err is Map) return err['message']?.toString() ?? err.toString();
+    return err.toString();
+  }
+
   Future<Map<String, dynamic>?> getCurrentUser() async {
     try {
       final res = await get('/api/auth/user');
@@ -76,6 +84,7 @@ class LibraryApiClient {
         'email': u['email'],
         'name': u['user_metadata']?['name'] ?? u['email'],
         'role': u['user_metadata']?['role'] ?? 'member',
+        'phone': u['user_metadata']?['phone'],
         'avatar_url': u['user_metadata']?['avatar_url'],
       };
     } catch (_) {
@@ -100,6 +109,9 @@ class LibraryApiClient {
     List<Map<String, dynamic>>? order,
     int? limit,
     bool single = false,
+    bool head = false,
+    String? count,
+    Map<String, dynamic>? values,
   }) {
     return post('/api/db', {
       'table': table,
@@ -109,6 +121,9 @@ class LibraryApiClient {
       if (order != null) 'order': order,
       if (limit != null) 'limit': limit,
       if (single) 'single': true,
+      if (head) 'head': true,
+      if (count != null) 'count': count,
+      if (values != null) 'values': values,
     });
   }
 

@@ -40,16 +40,63 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _tabIndex = 0;
   Map<String, dynamic>? _currentUser;
+  List<Map<String, dynamic>> _notifications = [];
+  String? _catalogQuery;
+  String? _catalogShelfId;
 
   @override
   void initState() {
     super.initState();
-    _refreshUser();
+    _refreshUserAndNotifs();
   }
 
-  Future<void> _refreshUser() async {
+  Future<void> _refreshUserAndNotifs() async {
     final u = await widget.api.getCurrentUser();
-    if (mounted) setState(() => _currentUser = u);
+    List<Map<String, dynamic>> notifs = [];
+    try {
+      final nRes = await widget.api.get('/api/notifications');
+      notifs = (nRes['items'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+    } catch (_) {}
+    if (mounted) {
+      setState(() {
+        _currentUser = u;
+        _notifications = notifs;
+      });
+    }
+  }
+
+  void _openNotificationsSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: SoftsasiColors.navySurface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Notifications (${_notifications.length})', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 12),
+            if (_notifications.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 20),
+                child: Center(child: Text("You're all caught up.", style: TextStyle(color: SoftsasiColors.textMuted))),
+              )
+            else
+              ..._notifications.take(6).map((n) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      n['severity'] == 'danger' ? Icons.warning_amber_rounded : Icons.info_outline_rounded,
+                      color: n['severity'] == 'danger' ? Colors.redAccent : SoftsasiColors.gold,
+                    ),
+                    title: Text(n['title']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                    subtitle: Text(n['message']?.toString() ?? '', style: const TextStyle(fontSize: 12, color: SoftsasiColors.textMuted)),
+                  )),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -58,14 +105,22 @@ class _MainShellState extends State<MainShell> {
       HomeShelfScreen(
         api: widget.api,
         currentUser: _currentUser,
-        onNavigateCatalog: () => setState(() => _tabIndex = 1),
+        onNavigateCatalog: ([String? q, String? shelfId]) => setState(() {
+          _catalogQuery = q;
+          _catalogShelfId = shelfId;
+          _tabIndex = 1;
+        }),
         onNavigateSignIn: () => setState(() => _tabIndex = 4),
-        onUpdated: _refreshUser,
+        onOpenNotifications: _openNotificationsSheet,
+        notificationCount: _notifications.length,
+        onUpdated: _refreshUserAndNotifs,
       ),
       CatalogScreen(
         api: widget.api,
         currentUser: _currentUser,
-        onUpdated: _refreshUser,
+        initialQuery: _catalogQuery,
+        initialShelfId: _catalogShelfId,
+        onUpdated: _refreshUserAndNotifs,
       ),
       ActivityScreen(
         api: widget.api,
@@ -75,12 +130,16 @@ class _MainShellState extends State<MainShell> {
       AssistantScreen(
         api: widget.api,
         currentUser: _currentUser,
-        onUpdated: _refreshUser,
+        onUpdated: _refreshUserAndNotifs,
       ),
       AccountScreen(
         api: widget.api,
         currentUser: _currentUser,
-        onUserChanged: (u) => setState(() => _currentUser = u),
+        onUserChanged: (u) {
+          setState(() => _currentUser = u);
+          _refreshUserAndNotifs();
+        },
+        onOpenNotifications: _openNotificationsSheet,
       ),
     ];
 

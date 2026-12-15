@@ -44,12 +44,13 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
       final avail = (_book['available_copies'] as num?)?.toInt() ?? 0;
       final res = await widget.api.post('/api/borrows/action', {
         'action': avail > 0 ? 'request' : 'reserve',
-        'book_id': _book['id'],
+        'bookId': _book['id'],
       });
       if (!mounted) return;
-      if (res['error'] != null) {
+      final err = LibraryApiClient.extractError(res);
+      if (err != null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(res['error']?['message']?.toString() ?? 'Action failed')),
+          SnackBar(content: Text(err)),
         );
       } else {
         widget.onUpdated();
