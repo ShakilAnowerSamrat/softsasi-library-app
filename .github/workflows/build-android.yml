@@ -1,4 +1,4 @@
-name: Build Softsasi Library Android APK
+name: Build Softsasi Library Apps (Android & Windows)
 
 on:
   push:
@@ -58,3 +58,45 @@ jobs:
         with:
           name: softsasi-library-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Generate Windows Desktop Scaffold & App Icon
+        shell: pwsh
+        run: |
+          $tmpWin = "$env:TEMP\win_scaffold"
+          if (Test-Path $tmpWin) { Remove-Item -Recurse -Force $tmpWin }
+          flutter create --platforms=windows --org=com.softsasi --project-name=softsasi_library_app $tmpWin
+          if (Test-Path windows) { Remove-Item -Recurse -Force windows }
+          Copy-Item -Recurse "$tmpWin\windows" windows
+          Copy-Item -Force "assets\windows_icon\app_icon.ico" "windows\runner\resources\app_icon.ico"
+          (Get-Content "windows\runner\main.cpp") -replace 'softsasi_library_app', 'Softsasi Library Management System' | Set-Content "windows\runner\main.cpp"
+          Remove-Item -Recurse -Force $tmpWin
+
+      - name: Install packages & Build Windows Release
+        shell: pwsh
+        run: |
+          flutter pub get
+          flutter build windows --release
+          $relDir = "build\windows\x64\runner\Release"
+          if (Test-Path "$relDir\softsasi_library_app.exe") {
+            Move-Item "$relDir\softsasi_library_app.exe" "$relDir\Softsasi Library.exe" -ErrorAction SilentlyContinue
+          }
+          Compress-Archive -Path "$relDir\*" -DestinationPath "softsasi-library-windows.zip" -Force
+          Get-Item "softsasi-library-windows.zip" | Select-Object Name, Length
+
+      - name: Upload Softsasi Library Windows ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: softsasi-library-windows
+          path: softsasi-library-windows.zip
