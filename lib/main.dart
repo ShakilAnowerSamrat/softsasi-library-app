@@ -156,7 +156,7 @@ class _MainShellState extends State<MainShell> {
           NavigationDestination(
             icon: const Icon(Icons.dashboard_outlined),
             selectedIcon: const Icon(Icons.dashboard_rounded, color: SoftsasiColors.coral),
-            label: _currentUser?['role'] == 'admin' ? 'Desk' : 'My Books',
+            label: LibraryApiClient.isStaffRole(_currentUser) ? 'Desk' : 'My Books',
           ),
           const NavigationDestination(icon: Icon(Icons.smart_toy_outlined), selectedIcon: Icon(Icons.smart_toy_rounded, color: SoftsasiColors.coral), label: 'AI'),
           NavigationDestination(

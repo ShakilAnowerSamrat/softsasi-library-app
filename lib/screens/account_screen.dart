@@ -389,14 +389,21 @@ class _AccountScreenState extends State<AccountScreen> {
                         Expanded(
                           child: OutlinedButton(
                             onPressed: _loading ? null : () => _signIn('demo.admin@softsasi.com', 'DemoAdmin@2026'),
-                            child: const Text('Demo Admin'),
+                            child: const Text('Admin', overflow: TextOverflow.ellipsis),
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: _loading ? null : () => _signIn('demo.manager@softsasi.com', 'DemoManager@2026'),
+                            child: const Text('Manager', overflow: TextOverflow.ellipsis),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: OutlinedButton(
                             onPressed: _loading ? null : () => _signIn('demo.member@softsasi.com', 'DemoUser@2026'),
-                            child: const Text('Demo User'),
+                            child: const Text('Reader', overflow: TextOverflow.ellipsis),
                           ),
                         ),
                       ],

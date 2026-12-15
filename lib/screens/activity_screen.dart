@@ -55,8 +55,8 @@ class _ActivityScreenState extends State<ActivityScreen> {
     if (widget.currentUser == null) return;
     setState(() => _loading = true);
     try {
-      final isAdmin = widget.currentUser?['role'] == 'admin';
-      final filters = isAdmin
+      final isStaff = LibraryApiClient.isStaffRole(widget.currentUser);
+      final filters = isStaff
           ? null
           : [
               {'type': 'eq', 'col': 'member_id', 'val': widget.currentUser!['id']}
@@ -75,13 +75,13 @@ class _ActivityScreenState extends State<ActivityScreen> {
         widget.api.get('/api/fines'),
       ];
 
-      if (isAdmin) {
+      if (isStaff) {
         futures.add(widget.api.queryDb(
           table: 'users',
           order: [
             {'col': 'created_at', 'ascending': false}
           ],
-          limit: 40,
+          limit: 80,
         ));
         futures.add(widget.api.queryDb(
           table: 'book_shelves',
@@ -96,7 +96,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
       setState(() {
         _loans = (res[0]['data'] as List?)?.cast<Map<String, dynamic>>() ?? [];
         _fines = (res[1]['fines'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-        if (isAdmin && res.length >= 4) {
+        if (isStaff && res.length >= 4) {
           _members = (res[2]['data'] as List?)?.cast<Map<String, dynamic>>() ?? [];
           _shelves = (res[3]['data'] as List?)?.cast<Map<String, dynamic>>() ?? [];
         }
@@ -197,6 +197,110 @@ class _ActivityScreenState extends State<ActivityScreen> {
     }
   }
 
+  void _openAddManagerDialog() {
+    final nameCtrl = TextEditingController();
+    final emailCtrl = TextEditingController();
+    final passwordCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    String selectedRole = 'manager';
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          backgroundColor: SoftsasiColors.navySurface,
+          title: const Text('Add Manager / Staff'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Full Name *')),
+                const SizedBox(height: 10),
+                TextField(controller: emailCtrl, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email Address *')),
+                const SizedBox(height: 10),
+                TextField(controller: passwordCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'Initial Password (min 8 chars) *')),
+                const SizedBox(height: 10),
+                TextField(controller: phoneCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone (optional)')),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedRole,
+                  decoration: const InputDecoration(labelText: 'Assigned Role'),
+                  dropdownColor: SoftsasiColors.navySurface,
+                  items: const [
+                    DropdownMenuItem(value: 'manager', child: Text('Manager (Operations Staff)')),
+                    DropdownMenuItem(value: 'admin', child: Text('Master Admin (Full Access)')),
+                    DropdownMenuItem(value: 'member', child: Text('Reader (Member)')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setDlgState(() => selectedRole = v);
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: SoftsasiColors.coral, foregroundColor: Colors.white),
+              onPressed: () async {
+                final name = nameCtrl.text.trim();
+                final email = emailCtrl.text.trim();
+                final pw = passwordCtrl.text;
+                if (name.isEmpty || email.isEmpty || pw.length < 8) {
+                  _toast('Name, valid email, and 8+ char password required', ok: false);
+                  return;
+                }
+                Navigator.pop(ctx);
+                setState(() => _busyAction = true);
+                try {
+                  final res = await widget.api.post('/api/admin/members', {
+                    'name': name,
+                    'email': email,
+                    'password': pw,
+                    'phone': phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
+                    'role': selectedRole,
+                  });
+                  final err = LibraryApiClient.extractError(res);
+                  if (err != null) {
+                    _toast(err, ok: false);
+                  } else {
+                    _toast('Created ${selectedRole.toUpperCase()} account: $email');
+                    await _load();
+                  }
+                } catch (e) {
+                  _toast('$e', ok: false);
+                } finally {
+                  if (mounted) setState(() => _busyAction = false);
+                }
+              },
+              child: const Text('Create Account'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _updateMemberRole(String userId, String newRole) async {
+    setState(() => _busyAction = true);
+    try {
+      final res = await widget.api.patch('/api/admin/members', {
+        'userId': userId,
+        'role': newRole,
+      });
+      final err = LibraryApiClient.extractError(res);
+      if (err != null) {
+        _toast(err, ok: false);
+      } else {
+        _toast('Updated role to ${newRole.toUpperCase()}');
+        await _load();
+      }
+    } catch (e) {
+      _toast('$e', ok: false);
+    } finally {
+      if (mounted) setState(() => _busyAction = false);
+    }
+  }
+
   void _openAddShelfDialog() {
     final nameCtrl = TextEditingController();
     final locCtrl = TextEditingController();
@@ -275,14 +379,18 @@ class _ActivityScreenState extends State<ActivityScreen> {
       );
     }
 
-    final isAdmin = widget.currentUser?['role'] == 'admin';
-    if (isAdmin) {
+    final isStaff = LibraryApiClient.isStaffRole(widget.currentUser);
+    final isMasterAdmin = LibraryApiClient.isAdminRole(widget.currentUser);
+    if (isStaff) {
       return DefaultTabController(
         length: 4,
         child: Scaffold(
           appBar: AppBar(
             backgroundColor: SoftsasiColors.navy,
-            title: const Text('Admin Circulation & Portal', style: TextStyle(fontWeight: FontWeight.w800)),
+            title: Text(
+              isMasterAdmin ? 'Admin Circulation & Portal' : 'Manager Circulation Desk',
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
             bottom: const TabBar(
               isScrollable: true,
               indicatorColor: SoftsasiColors.coral,
@@ -625,22 +733,53 @@ class _ActivityScreenState extends State<ActivityScreen> {
                 ),
               )),
           const SizedBox(height: 16),
-          Text('Members (${_members.length})', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          ..._members.map((m) => Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: SoftsasiColors.navy,
-                    backgroundImage: NetworkImage(LibraryApiClient.resolveMediaUrl(m['avatar_url']?.toString())),
-                  ),
-                  title: Text(m['name']?.toString() ?? 'Member', style: const TextStyle(fontWeight: FontWeight.bold)),
-                  subtitle: Text(m['email']?.toString() ?? ''),
-                  trailing: Chip(
-                    label: Text((m['role'] ?? 'member').toString().toUpperCase(), style: const TextStyle(fontSize: 10)),
-                  ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Members (${_members.length})', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              if (LibraryApiClient.isAdminRole(widget.currentUser))
+                TextButton.icon(
+                  onPressed: _busyAction ? null : _openAddManagerDialog,
+                  icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+                  label: const Text('Add Manager'),
                 ),
-              )),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ..._members.map((m) {
+                final role = (m['role'] ?? 'member').toString();
+                final isSelf = m['id']?.toString() == widget.currentUser?['id']?.toString();
+                final isMasterAdmin = LibraryApiClient.isAdminRole(widget.currentUser);
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: SoftsasiColors.navy,
+                      backgroundImage: NetworkImage(LibraryApiClient.resolveMediaUrl(m['avatar_url']?.toString())),
+                    ),
+                    title: Text(m['name']?.toString() ?? 'Member', style: const TextStyle(fontWeight: FontWeight.bold)),
+                    subtitle: Text(m['email']?.toString() ?? ''),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Chip(
+                          label: Text(role.toUpperCase(), style: const TextStyle(fontSize: 10)),
+                        ),
+                        if (isMasterAdmin && !isSelf)
+                          PopupMenuButton<String>(
+                            icon: const Icon(Icons.more_vert_rounded, size: 18),
+                            onSelected: (nextRole) => _updateMemberRole(m['id'].toString(), nextRole),
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(value: 'manager', child: Text('Set as Manager')),
+                              PopupMenuItem(value: 'member', child: Text('Set as Reader')),
+                              PopupMenuItem(value: 'admin', child: Text('Promote to Admin')),
+                            ],
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
         ],
       ),
     );

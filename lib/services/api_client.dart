@@ -46,6 +46,14 @@ class LibraryApiClient {
     return jsonDecode(res.body) as Map<String, dynamic>;
   }
 
+  Future<Map<String, dynamic>> patch(String path, Map<String, dynamic> body) async {
+    final res = await http
+        .patch(Uri.parse('$baseUrl$path'), headers: _headers(), body: jsonEncode(body))
+        .timeout(const Duration(seconds: 25));
+    await _saveCookieFromResponse(res);
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
   Future<Map<String, dynamic>> get(String path) async {
     final res = await http
         .get(Uri.parse('$baseUrl$path'), headers: _headers())
@@ -125,6 +133,15 @@ class LibraryApiClient {
       if (count != null) 'count': count,
       if (values != null) 'values': values,
     });
+  }
+
+  static bool isStaffRole(Map<String, dynamic>? user) {
+    final role = user?['role']?.toString();
+    return role == 'admin' || role == 'manager';
+  }
+
+  static bool isAdminRole(Map<String, dynamic>? user) {
+    return user?['role']?.toString() == 'admin';
   }
 
   static String resolveMediaUrl(String? raw) {

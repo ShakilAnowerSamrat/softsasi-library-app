@@ -234,7 +234,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       return matchQ && matchCat && matchShelf;
     }).toList();
 
-    final isAdmin = widget.currentUser?['role'] == 'admin';
+    final isStaff = LibraryApiClient.isStaffRole(widget.currentUser);
 
     return Scaffold(
       appBar: AppBar(
@@ -248,7 +248,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
             ),
         ],
       ),
-      floatingActionButton: isAdmin
+      floatingActionButton: isStaff
           ? FloatingActionButton.extended(
               backgroundColor: SoftsasiColors.coral,
               foregroundColor: Colors.white,
