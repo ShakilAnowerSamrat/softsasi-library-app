@@ -35,24 +35,10 @@ jobs:
           rm -rf android
           cp -r /tmp/app_scaffold/android android
           sed -i 's/softsasi_library_app/Softsasi Library/g' android/app/src/main/AndroidManifest.xml
-          sed -i 's/<application/<application android:usesCleartextTraffic="false"/' android/app/src/main/AndroidManifest.xml || true
           if ! grep -q "android.permission.INTERNET" android/app/src/main/AndroidManifest.xml; then
             sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
           fi
-          python3 - <<'PY'
-          import os
-          from PIL import Image, ImageDraw
-          src = Image.open("assets/images/softsasi_logo.png").convert("RGBA")
-          sizes = {"mipmap-mdpi": 48, "mipmap-hdpi": 72, "mipmap-xhdpi": 96, "mipmap-xxhdpi": 144, "mipmap-xxxhdpi": 192}
-          for folder, sz in sizes.items():
-              bg = Image.new("RGBA", (sz, sz), (13, 22, 43, 255))
-              pad = max(6, sz // 6)
-              icon = src.resize((sz - pad * 2, sz - pad * 2), Image.LANCZOS)
-              bg.paste(icon, (pad, pad), icon)
-              d = os.path.join("android/app/src/main/res", folder)
-              os.makedirs(d, exist_ok=True)
-              bg.save(os.path.join(d, "ic_launcher.png"))
-          PY
+          cp -r assets/android_icons/* android/app/src/main/res/
           chmod +x android/gradlew
           rm -rf /tmp/app_scaffold
 
